@@ -1,0 +1,91 @@
+
+services:
+
+  # 1. DATABASE
+  db:
+    image: postgres:16-alpine
+    container_name: vet-db
+
+    environment:
+      POSTGRES_DB: vet_clinic
+      POSTGRES_USER: vet_user
+      POSTGRES_PASSWORD: vet_password
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    networks:
+      - backend-network
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vet_user -d vet_clinic"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    restart: unless-stopped
+
+
+  # 2. BACKEND
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.good
+
+    container_name: vet-backend
+
+    environment:
+      PORT: 8080
+      DB_URL: jdbc:postgresql://db:5432/vet_clinic
+      DB_USER: vet_user
+      DB_PASSWORD: vet_password
+
+    expose:
+      - "8080"
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    networks:
+      - frontend-network
+      - backend-network
+
+    restart: unless-stopped
+
+
+  # 3. FRONTEND
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+
+    container_name: vet-frontend
+
+    ports:
+      - "8088:80"
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    networks:
+      - frontend-network
+
+    restart: unless-stopped
+
+
+# ИМЕНОВАННЫЙ ТОМ
+volumes:
+  postgres_data:
+
+
+# СЕТИ
+networks:
+  frontend-network:
+    driver: bridge
+
+  backend-network:
+    driver: bridge
+    internal: true
+
