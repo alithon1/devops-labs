@@ -542,3 +542,209 @@ docker exec vet-backend whoami
 ## Итоги
 
 Сборка «хорошего» образа превратилась в настоящий квест: я долго билась с ошибкой прав доступа Gradle внутри контейнера и паниковала из-за `ClassNotFoundException`, пока не осознала, что просто забыла сохранить изменения в IDEA. Отдельным испытанием стал конфликт с локальным PostgreSQL, который упорно мешал подключению, но после его остановки и тщательной отладки я наконец увидела заветное `app` вместо `root`. Этот опыт эффективно научил меня внимательнее следить за контекстом сборки, правами пользователей и изоляцией окружения, чтобы Docker не превращался в черный ящик с непонятными ошибками.
+
+
+Звездочка 
+проверила docker ps все хорошо ничего нету вот фото
+<img width="1200" height="34" alt="image" src="https://github.com/user-attachments/assets/64bb5f11-dd6b-41f5-97e3-2279d855d2e2" />
+
+
+docker compose up --build -d подоождала некоторое время и запустилось вот фото
+<img width="1362" height="764" alt="image" src="https://github.com/user-attachments/assets/c6cecb8a-adf5-4639-aa10-c5dbf251c3d8" />
+
+docker compose ps проверила все есть три контейнера вот фото
+<img width="1466" height="222" alt="image" src="https://github.com/user-attachments/assets/83494185-bbc6-47d8-8b81-a5cc548de480" />
+
+Теперь запустаю проеет в Inteligy IDEA и в итоге возникает что ошибка
+Caused by: java.net.ConnectException: Connection refused
+
+То есть сервер пытается подключиться к базе данных PostgreSQL, но не может её найти. Вспоминаю что в рамках этой лабы останавливала локальный PostgreSQL, чтобы он не конфликтовал с Docker-контейнером.
+
+brew services list проверя его нет вот фото
+<img width="1244" height="58" alt="image" src="https://github.com/user-attachments/assets/9ce32b68-9326-4441-9831-8c21f67f4cc2" />
+
+brew services start postgresql@16 вот фото
+<img width="1426" height="30" alt="image" src="https://github.com/user-attachments/assets/e147a977-ef0c-4884-b36f-d189badca555" />
+
+запустила все заработало
+Проверяю curl http://localhost:8088/api/health  - все хорошо и Рыжик на месте вот фото вывода команды
+<img width="570" height="34" alt="image" src="https://github.com/user-attachments/assets/3ac30782-8457-4b10-ab88-9c86bb498b11" />
+
+docker compose kill db вот фото вывода
+<img width="1112" height="54" alt="image" src="https://github.com/user-attachments/assets/e3990914-2044-49c2-b541-872ba5d4f172" />
+
+проверяю curl -v http://localhost:8088/api/health вот что вывелось 
+* Host localhost:8088 was resolved.
+* IPv6: ::1
+* IPv4: 127.0.0.1
+*   Trying [::1]:8088...
+* Connected to localhost (::1) port 8088
+> GET /api/health HTTP/1.1
+> Host: localhost:8088
+> User-Agent: curl/8.7.1
+> Accept: */*
+> 
+* Request completely sent off
+< HTTP/1.1 200 OK
+< Server: nginx/1.28.3
+< Date: Fri, 04 Dec 2026 17:30:45 GMT
+< Content-Type: application/json
+< Content-Length: 15
+< Connection: keep-alive
+< X-Backend-Port: 8080
+< 
+* Connection #0 to host localhost left intact
+{"status":"ok"}%
+на фото это есть - 
+<img width="1100" height="584" alt="image" src="https://github.com/user-attachments/assets/96a60199-e629-4a80-92be-e6e89401a76f" />
+
+docker compose logs db смотрю логи вот фото 
+<img width="1842" height="392" alt="image" src="https://github.com/user-attachments/assets/9a2c8a64-d962-43da-a8ad-e97765542b67" />
+
+brew install hey все установилось вот фото - 
+<img width="1862" height="664" alt="image" src="https://github.com/user-attachments/assets/7136a22d-0cb4-4e41-8039-e9028da05242" />
+
+
+добавила в файл     deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 128M
+
+запускаю docker compose up --build -d все успешно вот фото
+<img width="1532" height="498" alt="image" src="https://github.com/user-attachments/assets/53687b70-30e7-4449-a907-4e58f628cf8c" />
+
+смотрю docker compose ps все running
+
+запускаю второй терминал 
+
+docker stats на одном терминале
+
+на втором терминале даю нагрузку hey -c 10 -n 500 http://localhost:8088/api/cats
+
+на первом терминале где у нас есть таблица начальные нагрузки - вот фото
+<img width="1584" height="144" alt="image" src="https://github.com/user-attachments/assets/4e5f7704-b389-4309-9753-56fb9ae067b2" />
+
+
+а когда под нагрузкой то вот фото
+<img width="1562" height="148" alt="image" src="https://github.com/user-attachments/assets/1159b813-7a70-4799-b975-75dc9a41a347" />
+
+
+на втором терминале после оконачания у нас выводится 
+Summary:
+  Total:	22.6310 secs
+  Slowest:	2.0199 secs
+  Fastest:	0.0988 secs
+  Average:	0.4517 secs
+  Requests/sec:	22.0935
+  
+  Total data:	25500 bytes
+  Size/request:	51 bytes
+
+Response time histogram:
+  0.099 [1]	|
+  0.291 [227]	|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+  0.483 [75]	|■■■■■■■■■■■■■
+  0.675 [94]	|■■■■■■■■■■■■■■■■■
+  0.867 [42]	|■■■■■■■
+  1.059 [15]	|■■■
+  1.251 [14]	|■■
+  1.444 [12]	|■■
+  1.636 [16]	|■■■
+  1.828 [2]	|
+  2.020 [2]	|
+
+
+Latency distribution:
+  10%% in 0.1131 secs
+  25%% in 0.1831 secs
+  50%% in 0.3044 secs
+  75%% in 0.5990 secs
+  90%% in 0.9087 secs
+  95%% in 1.3928 secs
+  99%% in 1.6315 secs
+
+Details (average, fastest, slowest):
+  DNS+dialup:	0.0001 secs, 0.0000 secs, 0.0030 secs
+  DNS-lookup:	0.0000 secs, 0.0000 secs, 0.0015 secs
+  req write:	0.0000 secs, 0.0000 secs, 0.0007 secs
+  resp wait:	0.4515 secs, 0.0988 secs, 2.0151 secs
+  resp read:	0.0001 secs, 0.0000 secs, 0.0003 secs
+
+Status code distribution:
+  [200]	500 responses
+
+Вот фото
+<img width="1630" height="1208" alt="image" src="https://github.com/user-attachments/assets/e6fe6cbb-6dac-4eab-a346-74cb000b867b" />
+
+
+
+docker compose down
+nano docker-compose.yml
+
+поменяла 
+db
+0.5
+512M
+PostgreSQL любит память для кеша страниц
+backend
+0.5
+512M
+JVM + Ktor требуют минимум 256-300М для комфортной работы
+frontend
+0.25
+128M
+
+запустила docker compose up --build -d
+
+hey -c 10 -n 500 http://localhost:8088/api/cats
+
+на первом терминале где таблица вот фото <img width="1618" height="140" alt="image" src="https://github.com/user-attachments/assets/a9393729-a681-432c-bc33-9427a0e5c287" />
+
+на втором терминале выводится 
+Summary:
+  Total:	7.0189 secs
+  Slowest:	0.6922 secs
+  Fastest:	0.0268 secs
+  Average:	0.1395 secs
+  Requests/sec:	71.2366
+  
+  Total data:	25500 bytes
+  Size/request:	51 bytes
+
+Response time histogram:
+  0.027 [1]	|
+  0.093 [272]	|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+  0.160 [125]	|■■■■■■■■■■■■■■■■■■
+  0.226 [30]	|■■■■
+  0.293 [4]	|■
+  0.360 [10]	|■
+  0.426 [15]	|■■
+  0.493 [2]	|
+  0.559 [13]	|■■
+  0.626 [20]	|■■■
+  0.692 [8]	|■
+
+
+Latency distribution:
+  10%% in 0.0301 secs
+  25%% in 0.0602 secs
+  50%% in 0.0875 secs
+  75%% in 0.1104 secs
+  90%% in 0.4002 secs
+  95%% in 0.5916 secs
+  99%% in 0.6889 secs
+
+Details (average, fastest, slowest):
+  DNS+dialup:	0.0001 secs, 0.0000 secs, 0.0035 secs
+  DNS-lookup:	0.0000 secs, 0.0000 secs, 0.0013 secs
+  req write:	0.0000 secs, 0.0000 secs, 0.0007 secs
+  resp wait:	0.1394 secs, 0.0268 secs, 0.6921 secs
+  resp read:	0.0000 secs, 0.0000 secs, 0.0005 secs
+
+Status code distribution:
+  [200]	500 responses
+
+вот фото
+<img width="1436" height="1208" alt="image" src="https://github.com/user-attachments/assets/dfafa93f-3f6e-462d-a423-b26350cce01f" />
+
