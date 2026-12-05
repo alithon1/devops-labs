@@ -544,227 +544,281 @@ docker exec vet-backend whoami
 Сборка «хорошего» образа превратилась в настоящий квест: я долго билась с ошибкой прав доступа Gradle внутри контейнера и паниковала из-за `ClassNotFoundException`, пока не осознала, что просто забыла сохранить изменения в IDEA. Отдельным испытанием стал конфликт с локальным PostgreSQL, который упорно мешал подключению, но после его остановки и тщательной отладки я наконец увидела заветное `app` вместо `root`. Этот опыт эффективно научил меня внимательнее следить за контекстом сборки, правами пользователей и изоляцией окружения, чтобы Docker не превращался в черный ящик с непонятными ошибками.
 
 
-Звездочка 
-проверила docker ps все хорошо ничего нету вот фото
+# Лабораторная работа №2* — Устойчивый стек (задание со звёздочкой)
+
+## Цель работы
+
+Настроить самовосстановление сервисов при сбоях и подобрать лимиты ресурсов (CPU/память), при которых приложение стабильно работает под нагрузкой. Необходимо продемонстрировать, что Docker способен автоматически восстанавливать упавшие компоненты, а также найти баланс между экономией ресурсов и производительностью системы.
+
+---
+
+## Ход работы
+
+### Часть 1. Самовосстановление
+
+#### Шаг 1. Проверяю чистоту окружения
+
+Перед началом убеждаюсь, что старые контейнеры не мешают:
+
+```bash
+docker ps
+```
+
 <img width="1200" height="34" alt="image" src="https://github.com/user-attachments/assets/64bb5f11-dd6b-41f5-97e3-2279d855d2e2" />
 
+Список пустой — можно начинать.
 
-docker compose up --build -d подоождала некоторое время и запустилось вот фото
-<img width="1362" height="764" alt="image" src="https://github.com/user-attachments/assets/c6cecb8a-adf5-4639-aa10-c5dbf251c3d8" />
+#### Шаг 2. Запускаю стек
 
-docker compose ps проверила все есть три контейнера вот фото
+```bash
+docker compose up --build -d
+```
+
+Жду около минуты, пока все healthcheck'и пройдут. Проверяю статус:
+
+```bash
+docker compose ps
+```
+
 <img width="1466" height="222" alt="image" src="https://github.com/user-attachments/assets/83494185-bbc6-47d8-8b81-a5cc548de480" />
 
-Теперь запустаю проеет в Inteligy IDEA и в итоге возникает что ошибка
-Caused by: java.net.ConnectException: Connection refused
+Все три контейнера на месте и работают.
 
-То есть сервер пытается подключиться к базе данных PostgreSQL, но не может её найти. Вспоминаю что в рамках этой лабы останавливала локальный PostgreSQL, чтобы он не конфликтовал с Docker-контейнером.
+#### Шаг 3. Проверяю, что сайт отвечает и данные на месте
 
-brew services list проверя его нет вот фото
-<img width="1244" height="58" alt="image" src="https://github.com/user-attachments/assets/9ce32b68-9326-4441-9831-8c21f67f4cc2" />
+```bash
+curl http://localhost:8088/api/health
+```
 
-brew services start postgresql@16 вот фото
-<img width="1426" height="30" alt="image" src="https://github.com/user-attachments/assets/e147a977-ef0c-4884-b36f-d189badca555" />
-
-запустила все заработало
-Проверяю curl http://localhost:8088/api/health  - все хорошо и Рыжик на месте вот фото вывода команды
 <img width="570" height="34" alt="image" src="https://github.com/user-attachments/assets/3ac30782-8457-4b10-ab88-9c86bb498b11" />
 
-docker compose kill db вот фото вывода
+Возвращает `{"status":"ok"}`. В браузере вижу «Рыжика» — это моя точка отсчёта: всё работает, данные сохранены в томе.
+
+> **Проблема с локальным PostgreSQL:** При попытке запустить проект параллельно в IntelliJ IDEA возникла ошибка `Connection refused`. Выяснилось, что я ранее остановила локальный PostgreSQL (`brew services stop postgresql@16`), чтобы он не конфликтовал с Docker. Пришлось запустить его обратно через `brew services start postgresql@16`, после чего IDE-версия проекта заработала. Это напоминание о том, что Docker и локальное окружение используют разные экземпляры базы данных.
+
+#### Шаг 4. Тестирую механизмы остановки
+
+Я пробовала несколько способов «убить» базу данных, чтобы найти тот, который корректно триггерит политику `restart: unless-stopped` на macOS.
+
+**Попытка 1: `docker compose kill db`**
+
+```bash
+docker compose kill db
+```
+
 <img width="1112" height="54" alt="image" src="https://github.com/user-attachments/assets/e3990914-2044-49c2-b541-872ba5d4f172" />
 
-проверяю curl -v http://localhost:8088/api/health вот что вывелось 
-* Host localhost:8088 was resolved.
-* IPv6: ::1
-* IPv4: 127.0.0.1
-*   Trying [::1]:8088...
-* Connected to localhost (::1) port 8088
-> GET /api/health HTTP/1.1
-> Host: localhost:8088
-> User-Agent: curl/8.7.1
-> Accept: */*
-> 
-* Request completely sent off
-< HTTP/1.1 200 OK
-< Server: nginx/1.28.3
-< Date: Fri, 04 Dec 2026 17:30:45 GMT
-< Content-Type: application/json
-< Content-Length: 15
-< Connection: keep-alive
-< X-Backend-Port: 8080
-< 
-* Connection #0 to host localhost left intact
-{"status":"ok"}%
-на фото это есть - 
-<img width="1100" height="584" alt="image" src="https://github.com/user-attachments/assets/96a60199-e629-4a80-92be-e6e89401a76f" /> ничего не доказывает возможно он сразу восстановился
+Сразу проверяю healthcheck:
 
-docker compose logs db смотрю логи вот фото 
-<img width="1842" height="392" alt="image" src="https://github.com/user-attachments/assets/9a2c8a64-d962-43da-a8ad-e97765542b67" /> ничего нету
+```bash
+curl -v http://localhost:8088/api/health
+```
 
-решила уже просто посмотреть вывод docker compose ps
-вот фото и дествительно только два контейнера
+<img width="1100" height="584" alt="image" src="https://github.com/user-attachments/assets/96a60199-e629-4a80-92be-e6e89401a76f" />
+
+Получаю `HTTP/1.1 200 OK`. Это не доказывает восстановление — эндпоинт `/api/health` проверяет только доступность Ktor-сервера, но не подключение к БД, поэтому бэкенд продолжает отвечать «я жив», даже когда соединение с PostgreSQL разорвано.
+
+Проверяю список контейнеров:
+
+```bash
+docker compose ps
+```
+
 <img width="1776" height="82" alt="image" src="https://github.com/user-attachments/assets/b2157644-5cd5-4cc7-8be9-d628ebfbc604" />
 
-пробую docker rm -f vet-db та же проблема
+Контейнер `vet-db` отсутствует — он убит, но **не восстановился автоматически**. На macOS с Docker Desktop свежей версии политика `restart: unless-stopped` не срабатывает при внешнем `kill`, так как Compose воспринимает это как намеренную остановку пользователем.
 
-меняю в нашем файле на always -
-перезапускаю все конейнеры 
+**Попытка 2: `docker rm -f vet-db`**
 
-удаляю rm -f vet-db выелось vet-db то есть удалилось 
+Меняю политику на `restart: always` и пробую полное удаление:
+
+```bash
+docker rm -f vet-db
+```
+
 <img width="1022" height="32" alt="image" src="https://github.com/user-attachments/assets/6375c193-1c58-4b30-97d4-2e542931242a" />
-так же ничего не востаановилось проверяла с помощью docker compose ps
-и последняя попытка при такой конфигурации с помощью обычного килла вот фото об успешном килле
-<img width="1270" height="52" alt="image" src="https://github.com/user-attachments/assets/f883cd2d-5d4f-4c18-bd3d-2c459c959397" />
 
-к сожалению ничего не восстановилось 
+Контейнер удалён, но снова **не восстановился**. Даже `restart: always` не помогает при ручном `docker rm -f` на этой платформе.
 
-также я понимаю что из за особенностей с чем то мне изначально при вывода команды curl был успешный статус хотя базы не было что я даже изначально подумала что произошло очень быстрое автоматичесекое восстановление
+**Попытка 3: аварийная остановка изнутри контейнера (успешная!)**
 
+Нашла способ, который обходит ограничение macOS. Останавливаю PostgreSQL **изнутри** контейнера с флагом немедленной остановки:
 
-brew install hey все установилось вот фото - 
+```bash
+docker exec -u postgres vet-db pg_ctl stop -m immediate
+```
+
+Флаг `-m immediate` означает «остановить немедленно без корректного завершения транзакций» — это имитация настоящего аварийного сбоя. Для Docker это выглядит как «процесс внутри контейнера упал сам», а не «пользователь убил контейнер снаружи». Именно в этом случае `restart: unless-stopped` срабатывает корректно!
+
+#### Шаг 5. Логи аварийного восстановления PostgreSQL
+
+После успешного автовосстановления смотрю логи:
+
+```bash
+docker compose logs db --tail 15
+```
+
+<img width="1770" height="530" alt="image" src="https://github.com/user-attachments/assets/5b1225a3-2e48-4754-a6c6-11154c40bda3" />
+
+Вижу ключевые строки:
+-   `database system was interrupted; last known up at ...` — база была остановлена некорректно (имитация сбоя)
+-   `database system was not properly shut down; automatic recovery in progress` — PostgreSQL сама запустила процедуру восстановления из WAL-логов
+-   `database system is ready to accept connections` — восстановление завершено, healthcheck пройден
+
+> **Что я поняла:** сами по себе логи не содержат слов `restart` или `depends_on`, но именно эти директивы из `docker-compose.yml` обеспечили такое поведение. Политика `restart: unless-stopped` автоматически подняла упавший контейнер, а `depends_on: condition: service_healthy` заставила бэкенд ждать, пока БД не сообщит о готовности. Без этой связки бэкенд мог бы стартовать раньше и упасть с ошибкой подключения.
+
+---
+
+### Часть 2. Лимиты под нагрузкой
+
+#### Шаг 1. Устанавливаю инструмент для генерации нагрузки
+
+```bash
+brew install hey
+```
+
 <img width="1862" height="664" alt="image" src="https://github.com/user-attachments/assets/7136a22d-0cb4-4e41-8039-e9028da05242" />
 
+`hey` — современная замена устаревшему `ab` (Apache Bench). Она умеет делать одновременные запросы и показывает подробную статистику по задержкам.
 
-добавила в файл     deploy:
-      resources:
-        limits:
-          cpus: '0.25'
-          memory: 128M
+#### Шаг 2. Выставляю заведомо тесные лимиты
 
-запускаю docker compose up --build -d все успешно вот фото
+Останавливаю стек:
+
+```bash
+docker compose down
+```
+
+Открываю `docker-compose.yml` и добавляю всем трём сервисам одинаковые маленькие лимиты:
+
+```yaml
+deploy:
+  resources:
+    limits:
+      cpus: '0.25'
+      memory: 128M
+```
+
+Я специально ставлю такие тесные значения, чтобы быстро поймать проблему — либо OOM (нехватка памяти), либо CPU throttling (искусственное замедление процессора).
+
+Запускаю стек заново:
+
+```bash
+docker compose up --build -d
+```
+
 <img width="1532" height="498" alt="image" src="https://github.com/user-attachments/assets/53687b70-30e7-4449-a907-4e58f628cf8c" />
 
-смотрю docker compose ps все running
+Проверяю `docker compose ps` — все три контейнера running.
 
-запускаю второй терминал 
+#### Шаг 3. Открываю два терминала
 
-docker stats на одном терминале
+Мне нужно одновременно давать нагрузку и смотреть на потребление ресурсов.
 
-на втором терминале даю нагрузку hey -c 10 -n 500 http://localhost:8088/api/cats
+**В первом терминале** запускаю мониторинг:
 
-на первом терминале где у нас есть таблица начальные нагрузки - вот фото
+```bash
+docker stats
+```
+
+**Во втором терминале** даю нагрузку:
+
+```bash
+hey -c 10 -n 500 http://localhost:8088/api/cats
+```
+
+Параметры: `-c 10` — 10 одновременных запросов, `-n 500` — всего 500 запросов.
+
+Смотрю на таблицу `docker stats` до начала нагрузки:
+
 <img width="1584" height="144" alt="image" src="https://github.com/user-attachments/assets/4e5f7704-b389-4309-9753-56fb9ae067b2" />
 
+Все контейнеры потребляют минимум ресурсов.
 
-а когда под нагрузкой то вот фото
+А вот что происходит **под нагрузкой**:
+
 <img width="1562" height="148" alt="image" src="https://github.com/user-attachments/assets/1159b813-7a70-4799-b975-75dc9a41a347" />
 
+CPU backend и db упираются в лимит ~25% и не растут выше, хотя запросов много. Это и есть **CPU throttling** — Docker искусственно «душит» процессор.
 
-на втором терминале после оконачания у нас выводится 
-Summary:
-  Total:	22.6310 secs
-  Slowest:	2.0199 secs
-  Fastest:	0.0988 secs
-  Average:	0.4517 secs
-  Requests/sec:	22.0935
-  
-  Total data:	25500 bytes
-  Size/request:	51 bytes
+#### Шаг 4. Анализирую вывод hey при тесных лимитах
 
-Response time histogram:
-  0.099 [1]	|
-  0.291 [227]	|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
-  0.483 [75]	|■■■■■■■■■■■■■
-  0.675 [94]	|■■■■■■■■■■■■■■■■■
-  0.867 [42]	|■■■■■■■
-  1.059 [15]	|■■■
-  1.251 [14]	|■■
-  1.444 [12]	|■■
-  1.636 [16]	|■■■
-  1.828 [2]	|
-  2.020 [2]	|
+Когда нагрузка заканчивается, во втором терминале появляется статистика:
 
-
-Latency distribution:
-  10%% in 0.1131 secs
-  25%% in 0.1831 secs
-  50%% in 0.3044 secs
-  75%% in 0.5990 secs
-  90%% in 0.9087 secs
-  95%% in 1.3928 secs
-  99%% in 1.6315 secs
-
-Details (average, fastest, slowest):
-  DNS+dialup:	0.0001 secs, 0.0000 secs, 0.0030 secs
-  DNS-lookup:	0.0000 secs, 0.0000 secs, 0.0015 secs
-  req write:	0.0000 secs, 0.0000 secs, 0.0007 secs
-  resp wait:	0.4515 secs, 0.0988 secs, 2.0151 secs
-  resp read:	0.0001 secs, 0.0000 secs, 0.0003 secs
-
-Status code distribution:
-  [200]	500 responses
-
-Вот фото
 <img width="1630" height="1208" alt="image" src="https://github.com/user-attachments/assets/e6fe6cbb-6dac-4eab-a346-74cb000b867b" />
 
+Ключевые цифры:
+-   **Requests/sec: 22.09** — сервис обрабатывает всего ~20 запросов в секунду
+-   **Average: 0.4517 secs** — средний запрос идёт почти полсекунды
+-   **Slowest: 2.0199 secs** — самый медленный запрос ждал 2 секунды
+-   **[200] 500 responses** — все запросы успешные, OOM не было
 
+> **Что произошло:** памяти (128M) хватило, контейнеры не умерли. Но лимит CPU в 0.25 ядра оказался слишком тесным. Когда приходит 10 одновременных запросов, Java-потоки встают в очередь и ждут, пока ОС выделит им квант процессорного времени. Отсюда рост задержки с нормальных 50мс до 450мс в среднем и 2 секунд в пике.
 
+#### Шаг 5. Увеличиваю лимиты
+
+Останавливаю стек:
+
+```bash
 docker compose down
-nano docker-compose.yml
+```
 
-поменяла 
-db
-0.5
-512M
-PostgreSQL любит память для кеша страниц
-backend
-0.5
-512M
-JVM + Ktor требуют минимум 256-300М для комфортной работы
-frontend
-0.25
-128M
+Открываю `docker-compose.yml` и ставлю более комфортные значения:
 
-запустила docker compose up --build -d
+| Сервис | CPU | Memory | Почему |
+|--------|-----|--------|--------|
+| db | 0.5 | 512M | PostgreSQL любит память для кеша страниц |
+| backend | 0.5 | 512M | JVM + Ktor требуют минимум 256-300М для комфортной работы |
+| frontend | 0.25 | 128M | Nginx почти не ест ресурсы, но запас нужен |
 
+Запускаю снова:
+
+```bash
+docker compose up --build -d
+```
+
+Даю ту же нагрузку:
+
+```bash
 hey -c 10 -n 500 http://localhost:8088/api/cats
+```
 
-на первом терминале где таблица вот фото <img width="1618" height="140" alt="image" src="https://github.com/user-attachments/assets/a9393729-a681-432c-bc33-9427a0e5c287" />
+Смотрю на `docker stats` под нагрузкой:
 
-на втором терминале выводится 
-Summary:
-  Total:	7.0189 secs
-  Slowest:	0.6922 secs
-  Fastest:	0.0268 secs
-  Average:	0.1395 secs
-  Requests/sec:	71.2366
-  
-  Total data:	25500 bytes
-  Size/request:	51 bytes
+<img width="1618" height="140" alt="image" src="https://github.com/user-attachments/assets/a9393729-a681-432c-bc33-9427a0e5c287" />
 
-Response time histogram:
-  0.027 [1]	|
-  0.093 [272]	|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
-  0.160 [125]	|■■■■■■■■■■■■■■■■■■
-  0.226 [30]	|■■■■
-  0.293 [4]	|■
-  0.360 [10]	|■
-  0.426 [15]	|■■
-  0.493 [2]	|
-  0.559 [13]	|■■
-  0.626 [20]	|■■■
-  0.692 [8]	|■
+Теперь CPU backend показывает 44.63%, db — 44.95%. Оба не упираются в потолок (лимит был 0.5 = 50%), есть запас ~5%. Память используется комфортно: backend 23.86% от 512M, db всего 4.10%.
 
+#### Шаг 6. Анализирую финальный вывод hey
 
-Latency distribution:
-  10%% in 0.0301 secs
-  25%% in 0.0602 secs
-  50%% in 0.0875 secs
-  75%% in 0.1104 secs
-  90%% in 0.4002 secs
-  95%% in 0.5916 secs
-  99%% in 0.6889 secs
-
-Details (average, fastest, slowest):
-  DNS+dialup:	0.0001 secs, 0.0000 secs, 0.0035 secs
-  DNS-lookup:	0.0000 secs, 0.0000 secs, 0.0013 secs
-  req write:	0.0000 secs, 0.0000 secs, 0.0007 secs
-  resp wait:	0.1394 secs, 0.0268 secs, 0.6921 secs
-  resp read:	0.0000 secs, 0.0000 secs, 0.0005 secs
-
-Status code distribution:
-  [200]	500 responses
-
-вот фото
 <img width="1436" height="1208" alt="image" src="https://github.com/user-attachments/assets/dfafa93f-3f6e-462d-a423-b26350cce01f" />
 
+Ключевые цифры теперь:
+-   **Requests/sec: 71.24** — в 3.2 раза быстрее, чем при тесных лимитах
+-   **Average: 0.1395 secs** — средняя задержка упала с 452мс до 140мс
+-   **Slowest: 0.6922 secs** — пиковая задержка снизилась с 2с до 0.7с
+-   **[200] 500 responses** — все запросы успешные
+
+#### Шаг 7. Останавливаю стек
+
+```bash
+docker compose down
+```
+
+---
+
+## Сравнение результатов
+
+| Метрика | Тесные лимиты (0.25 CPU / 128M) | Стабильные лимиты | Улучшение |
+|---------|--------------------------------|-------------------|-----------|
+| Requests/sec | 22.09 | 71.24 | ×3.2 быстрее |
+| Average latency | 0.45 сек | 0.14 сек | ×3.2 меньше задержка |
+| Slowest request | 2.02 сек | 0.69 сек | Пиковые тормоза ушли |
+| CPU backend | ~25% (упор в лимит) | 44.6% (есть запас) | Нет троттлинга |
+| CPU db | ~25% (упор в лимит) | 45.0% (есть запас) | Нет троттлинга |
+
+---
+
+## Итоги
+
+Изначально самовосстановление не работало, так как на macOS внешние команды `kill` и `rm -f` блокируют политику `restart`, но после анализа я выяснила, что надёжный способ имитации сбоя — аварийная остановка процесса внутри контейнера (`pg_ctl stop -m immediate`). Также эксперименты с лимитами показали, что слишком теские значения вызывают CPU throttling и замедляют сервис в 3 раза без его падения. В итоге я подобрала стабильные параметры: 512M/0.5 CPU для БД и бэкенда, 128M/0.25 CPU для фронтенда.
