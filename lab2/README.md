@@ -596,10 +596,30 @@ docker compose kill db вот фото вывода
 * Connection #0 to host localhost left intact
 {"status":"ok"}%
 на фото это есть - 
-<img width="1100" height="584" alt="image" src="https://github.com/user-attachments/assets/96a60199-e629-4a80-92be-e6e89401a76f" />
+<img width="1100" height="584" alt="image" src="https://github.com/user-attachments/assets/96a60199-e629-4a80-92be-e6e89401a76f" /> ничего не доказывает возможно он сразу восстановился
 
 docker compose logs db смотрю логи вот фото 
-<img width="1842" height="392" alt="image" src="https://github.com/user-attachments/assets/9a2c8a64-d962-43da-a8ad-e97765542b67" />
+<img width="1842" height="392" alt="image" src="https://github.com/user-attachments/assets/9a2c8a64-d962-43da-a8ad-e97765542b67" /> ничего нету
+
+решила уже просто посмотреть вывод docker compose ps
+вот фото и дествительно только два контейнера
+<img width="1776" height="82" alt="image" src="https://github.com/user-attachments/assets/b2157644-5cd5-4cc7-8be9-d628ebfbc604" />
+
+пробую docker rm -f vet-db та же проблема
+
+меняю в нашем файле на always -
+перезапускаю все конейнеры 
+
+удаляю rm -f vet-db выелось vet-db то есть удалилось 
+<img width="1022" height="32" alt="image" src="https://github.com/user-attachments/assets/6375c193-1c58-4b30-97d4-2e542931242a" />
+так же ничего не востаановилось проверяла с помощью docker compose ps
+и последняя попытка при такой конфигурации с помощью обычного килла вот фото об успешном килле
+<img width="1270" height="52" alt="image" src="https://github.com/user-attachments/assets/f883cd2d-5d4f-4c18-bd3d-2c459c959397" />
+
+к сожалению ничего не восстановилось 
+
+также я понимаю что из за особенностей с чем то мне изначально при вывода команды curl был успешный статус хотя базы не было что я даже изначально подумала что произошло очень быстрое автоматичесекое восстановление
+
 
 brew install hey все установилось вот фото - 
 <img width="1862" height="664" alt="image" src="https://github.com/user-attachments/assets/7136a22d-0cb4-4e41-8039-e9028da05242" />
