@@ -24,6 +24,12 @@ services:
       retries: 5
 
     restart: unless-stopped
+    
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
 
 
   # 2. BACKEND
@@ -52,6 +58,12 @@ services:
       - backend-network
 
     restart: unless-stopped
+    
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
 
 
   # 3. FRONTEND
@@ -73,6 +85,12 @@ services:
       - frontend-network
 
     restart: unless-stopped
+    
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 128M
 
 
 # ИМЕНОВАННЫЙ ТОМ
