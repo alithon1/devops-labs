@@ -1,0 +1,58 @@
+# ПЛОХОЙ пайплайн — демонстрирует bad practices
+name: Bad CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      # BAD PRACTICE 1: Нет кеширования зависимостей — каждый раз скачиваем Gradle с нуля
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      # BAD PRACTICE 2: Нет проверки кода (нет lint, нет тестов) — сразу сборка
+      - name: Build JAR
+        run: |
+          cd lab3
+          chmod +x gradlew
+          ./gradlew buildFatJar
+
+      # BAD PRACTICE 3: Секреты захардкожены прямо в YAML (привет, Вася!)
+      - name: Login to Docker Hub
+        run: |
+          echo "cubelime" | docker login -u "cubelime" --password-stdin
+          # ↑ В РЕАЛЬНОСТИ ТАК ДЕЛАТЬ НЕЛЬЗЯ — логин и пароль видны всем в Git!
+
+      - name: Build Docker image
+        run: |
+          cd lab3
+          # BAD PRACTICE 4: Используем тег latest — невозможно откатиться
+          docker build -t cubelime/vet-backend:latest .
+
+      - name: Push to Docker Hub
+        run: |
+          docker push cubelime/vet-backend:latest
+
+      # BAD PRACTICE 5: Нет сканирования на уязвимости (Trivy)
+      # BAD PRACTICE 6: Нет проверки, что сервис вообще запускается
+      - name: "Deploy" (просто запускаем контейнер на runner'е)
+        run: |
+          docker run -d --name vet-backend -p 8080:8080 \
+            -e DB_URL=jdbc:postgresql://db:5432/vet_clinic \
+            -e DB_USER=vet_user \
+            -e DB_PASSWORD=vet_password \
+            cubelime/vet-backend:latest
+          sleep 10
+          curl -f http://localhost:8080/api/health || echo "Service might not be healthy (no DB)"
