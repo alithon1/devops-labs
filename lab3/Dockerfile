@@ -27,6 +27,9 @@ RUN ./gradlew buildFatJar --no-daemon
 # ЭТАП 2. ЗАПУСК ПРИЛОЖЕНИЯ
 FROM eclipse-temurin:21-jre-alpine
 
+# Обновляем все пакеты ОС до фикс-версий (busybox, openssl, sqlite и др.)
+RUN apk update && apk upgrade --no-cache
+
 # curl для HEALTHCHECK (на alpine ставится через apk, --no-cache не оставляет мусора)
 RUN apk add --no-cache curl
 

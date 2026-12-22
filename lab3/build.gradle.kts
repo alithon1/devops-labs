@@ -34,6 +34,15 @@ dependencies {
 
     // Logging
     implementation("ch.qos.logback:logback-classic:1.5.6")
+
+    constraints {
+        implementation("io.netty:netty-handler:4.1.137.Final")
+        implementation("io.netty:netty-codec:4.1.137.Final")
+        implementation("io.netty:netty-codec-http:4.1.137.Final")
+        implementation("io.netty:netty-codec-http2:4.1.137.Final")
+        implementation("io.netty:netty-common:4.1.137.Final")
+        implementation("io.netty:netty-buffer:4.1.137.Final")
+    }
 }
 
 tasks.test {
