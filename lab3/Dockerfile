@@ -25,17 +25,14 @@ RUN ./gradlew buildFatJar --no-daemon
 
 
 # ЭТАП 2. ЗАПУСК ПРИЛОЖЕНИЯ
-FROM eclipse-temurin:21-jre-jammy
+FROM eclipse-temurin:21-jre-alpine
 
-# Устанавливаем curl для HEALTHCHECK
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/*
+# curl для HEALTHCHECK (на alpine ставится через apk, --no-cache не оставляет мусора)
+RUN apk add --no-cache curl
 
-# Создаём обычного пользователя
-RUN groupadd --system app \
-    && useradd --system --gid app --home-dir /app \
-       --shell /usr/sbin/nologin app \
+# Пользователь без root (на alpine свои утилиты addgroup/adduser)
+RUN addgroup -S app \
+    && adduser -S -G app -h /app -s /sbin/nologin app \
     && mkdir -p /app \
     && chown app:app /app
 
