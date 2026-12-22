@@ -43,6 +43,7 @@ dependencies {
         implementation("io.netty:netty-common:4.1.137.Final")
         implementation("io.netty:netty-buffer:4.1.137.Final")
     }
+    testImplementation(kotlin("test"))
 }
 
 tasks.test {

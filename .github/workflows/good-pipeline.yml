@@ -50,6 +50,11 @@ jobs:
         run: |
           cd lab3
           ./gradlew buildFatJar
+  
+      - name: Run tests
+        run: |
+          cd lab3
+          ./gradlew test
 
       # 5. Логин в Docker Hub через секреты (не хардкод!)
       - name: Login to Docker Hub
