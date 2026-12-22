@@ -47,7 +47,7 @@ jobs:
 
       # BAD PRACTICE 5: Нет сканирования на уязвимости (Trivy)
       # BAD PRACTICE 6: Нет проверки, что сервис вообще запускается
-      - name: "Deploy" (просто запускаем контейнер на runner'е)
+      - name: Deploy step
         run: |
           docker run -d --name vet-backend -p 8080:8080 \
             -e DB_URL=jdbc:postgresql://db:5432/vet_clinic \
