@@ -23,6 +23,7 @@ data class Cat(val id: Int? = null, val name: String, val color: String)
 data class CreateCatRequest(val name: String, val color: String)
 
 fun main() {
+    error("intentional crash for rollback demo")
     val port = System.getenv("PORT")?.toInt() ?: 8080
     embeddedServer(Netty, port = port, host = "0.0.0.0") {
         module()
