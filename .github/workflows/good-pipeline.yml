@@ -10,6 +10,21 @@ jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: vet_clinic
+          POSTGRES_USER: vet_user
+          POSTGRES_PASSWORD: vet_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5   
+ 
     steps:
       # 1. Checkout кода
       - name: Checkout code
@@ -69,8 +84,8 @@ jobs:
       # 9. Деплой (запуск контейнера на runner)
       - name: Deploy
         run: |
-          docker run -d --name vet-backend -p 8080:8080 \
-            -e DB_URL=jdbc:postgresql://host.docker.internal:5432/vet_clinic \
+          docker run -d --name vet-backend --network=host \
+            -e DB_URL=jdbc:postgresql://localhost:5432/vet_clinic \
             -e DB_USER=vet_user \
             -e DB_PASSWORD=vet_password \
             ${{ secrets.DOCKER_USERNAME }}/vet-backend:latest
@@ -79,5 +94,13 @@ jobs:
       # 10. Проверка живого сервиса
       - name: Health check
         run: |
-          curl -f http://localhost:8080/api/health || exit 1
-          echo "Service is healthy!"
+          for i in $(seq 1 12); do
+            if curl -fsS http://localhost:8080/api/health; then
+              echo "Service is healthy!"
+              exit 0
+            fi
+            echo "Attempt $i: service not ready yet, waiting..."
+            sleep 5
+          done
+          echo "Service failed to become healthy"
+          exit 1
